@@ -202,6 +202,11 @@ def send_period_rank_email(
 
     body = format_period_rank_results(df)
 
+    if latest_date:
+        df_latest = get_period_rank_results(date_str=latest_date, conn_fn=conn_fn)
+        if not df_latest.empty:
+            body += f"\n\nComplete Results for {latest_date}:\n" + format_period_rank_results(df_latest)
+
     return send_email(
         subject=subject,
         body=body,

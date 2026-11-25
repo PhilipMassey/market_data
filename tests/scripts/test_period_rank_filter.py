@@ -157,6 +157,9 @@ def test_run_period_rank_filter_and_sqlite_persistence():
             body = msg.get_content()
             assert "1st | Added: None | Removed: NVDA" in body
             assert "4th | Added: MSFT | Removed: None" in body
+            assert "Complete Results for 2026-11-06:" in body
+            assert "2026-11-06 | 1st (Oct 20 to Nov 3): AAPL" in body
+            assert "2026-11-06 | 5th (Nov 3 to Nov 3): AAPL MSFT" in body
             mock_server.send_message.assert_called_once_with(msg)
 
     conn.close()

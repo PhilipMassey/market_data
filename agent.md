@@ -37,7 +37,7 @@ This document is designed to help AI agents quickly understand, configure, run, 
   - *Default value*: `~/projects/.data/market_data.db`
 - **`HOST` / `PORT` / `FLASK_DEBUG`**: Dashboard bind settings (defaults: `0.0.0.0`, `5001`, `1` locally / `0` via `run_dashboard.sh`).
 - **`DASHBOARD_USER` / `DASHBOARD_PASSWORD`**: Optional HTTP Basic Auth credentials (loaded from `.env.dashboard` on the Google VM by `run_dashboard.sh`; left unset locally for passwordless access on `localhost` / Wi-Fi LAN).
-- **`GMAIL_APP_PASSWORD` / `GMAIL_USER`**: Used by [email_utils.py](file:///Users/philipmassey/projects/market_data/utils/email_utils.py) for period rank email alerts.
+- **`GMAIL_APP_PASSWORD` / `GMAIL_USER`**: Used by [email_utils.py](file:///Users/philipmassey/projects/market_data/utils/email_utils.py) for period rank email alerts (loaded from `.env.load_missing` on the Google VM by `load-missing.service` and `run_load_missing.sh`).
 
 ---
 
@@ -56,16 +56,19 @@ This document is designed to help AI agents quickly understand, configure, run, 
   Accessible at `http://136.70.49.210:5001` (firewall rule `allow-dashboard-5001` open on `tcp:5001`, secured with HTTP Basic Auth).
 
 ### 2. Run Daily Maintenance & Scheduled Jobs
-To download missing daily close prices, run the period rank filter, and send email notifications:
+To download missing daily close prices, run the period rank filter, and send email notifications (day-over-day differences + complete latest-day results):
 ```bash
 ./scripts/run_load_missing.sh
 ```
-This script is designed to run either locally or via `cron` on `market-data-vm` when macOS is closed.
+On `market-data-vm`, this is automated via `systemd` (`/etc/systemd/system/load-missing.service` and `load-missing.timer`) at `Tue..Sat *-*-* 01:00:00 America/New_York` (`Persistent=true`) so it runs even when macOS is closed.
+- Check timer: `ssh market-data-vm.us-west1-b.market-data-vm-pm2026 "systemctl list-timers load-missing.timer"`
+- View logs: `ssh market-data-vm.us-west1-b.market-data-vm-pm2026 "journalctl -u load-missing.service -n 100 --no-pager"`
 
 ### 3. Sync Database Between Mac and Google VM
 ```bash
-./scripts/sync_db_vm.sh push   # Mac -> VM (atomic .backup + integrity_check)
-./scripts/sync_db_vm.sh pull   # VM -> Mac
+./scripts/sync_db_vm.sh sync   # Bidirectional merge (VM close/ranks + local holdings/meta) + tickers/ sync + VM dashboard restart
+./scripts/sync_db_vm.sh push   # Overwrite VM DB with local DB (atomic .backup + integrity_check)
+./scripts/sync_db_vm.sh pull   # Overwrite local DB with VM DB
 ```
 
 ### 4. Run the Test Suite (Only Run When Requested)

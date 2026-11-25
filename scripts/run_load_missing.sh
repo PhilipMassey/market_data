@@ -14,6 +14,13 @@ if [ ! -d ".venv" ]; then
     exit 1
 fi
 
+# Load optional environment variables (.env.load_missing) if present
+if [ -f "$SCRIPT_DIR/.env.load_missing" ]; then
+    set -a
+    source "$SCRIPT_DIR/.env.load_missing"
+    set +a
+fi
+
 echo "Running load_missing.py..."
 export PYTHONPATH="$SCRIPT_DIR:$PYTHONPATH"
 .venv/bin/python stock_mdb/load_missing.py

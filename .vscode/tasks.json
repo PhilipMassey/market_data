@@ -22,9 +22,10 @@
         {
             "label": "🐍 Weekly Process Exports",
             "type": "shell",
-            "command": "${workspaceFolder}/.venv/bin/python",
+            "command": "/bin/bash",
             "args": [
-                "${workspaceFolder}/portfolio/load_holding_portfolios.py"
+                "-c",
+                "\"${workspaceFolder}/.venv/bin/python\" \"${workspaceFolder}/portfolio/load_holding_portfolios.py\" && \"${workspaceFolder}/scripts/sync_db_vm.sh\" sync"
             ],
             "options": {
                 "env": {

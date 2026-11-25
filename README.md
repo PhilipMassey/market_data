@@ -24,7 +24,7 @@ flowchart LR
     subgraph GCP["Google Cloud VM (market-data-vm · 136.70.49.210)"]
         VMDB[("SQLite DB (WAL)\n~/projects/.data/market_data.db")]
         VMDash["24/7 Dashboard (:5001)\nHTTP Basic Auth (.env.dashboard)"]
-        VMCron["Scheduled Jobs (cron)\nRuns when Mac is closed"]
+        VMCron["Scheduled Jobs (systemd timer)\nTue-Sat 01:00 AM America/New_York"]
     end
 
     YF --> Loaders
@@ -76,11 +76,16 @@ Common commands from your Mac:
 # SSH into the VM
 ssh market-data-vm.us-west1-b.market-data-vm-pm2026
 
-# Sync SQLite database between Mac and VM (uses atomic sqlite3 .backup + integrity_check)
+# Sync SQLite database & tickers/ CSVs between Mac and VM (merges newer VM prices/ranks + pushes local updates)
+./scripts/sync_db_vm.sh sync
 ./scripts/sync_db_vm.sh push
 ./scripts/sync_db_vm.sh pull
 
 # Start/restart the dashboard in the background on the VM
 ssh market-data-vm.us-west1-b.market-data-vm-pm2026 \
   "cd ~/projects/market_data && (pkill -f '[p]ortfolio_dashboard.py' || true) && ./scripts/run_dashboard.sh"
+
+# Check the scheduled load_missing.py systemd timer & logs on the VM
+ssh market-data-vm.us-west1-b.market-data-vm-pm2026 "systemctl list-timers load-missing.timer"
+ssh market-data-vm.us-west1-b.market-data-vm-pm2026 "journalctl -u load-missing.service -n 100 --no-pager"
 ```

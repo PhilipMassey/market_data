@@ -10,7 +10,7 @@ This document provides a high-level overview of the architecture and code module
 
 1. **Local Mac (`~/projects/market_data`)**: Used for development, interactive Jupyter analysis, processing local Fidelity/Seeking Alpha exports from `~/Downloads`, and local/Wi-Fi LAN dashboard access (`http://localhost:5001` or `http://<lan-ip>:5001`).
 2. **Google Cloud VM (`market-data-vm` · `136.70.49.210`)**: An `e2-micro` Ubuntu 24.04 LTS instance in `us-west1-b` (GCP project `market-data-vm-pm2026`). It exists for two purposes:
-   - **Unattended Scheduling**: Running daily market close updates (`scripts/run_load_missing.sh`) and period-rank alerts via `cron` even when macOS is asleep or closed.
+   - **Unattended Scheduling**: Running daily market close updates (`stock_mdb/load_missing.py`) and period-rank email alerts via a `systemd` timer (`load-missing.timer` at `Tue..Sat *-*-* 01:00:00 America/New_York` using `.env.load_missing`) even when macOS is asleep or closed.
    - **Remote / iPad Dashboard Access**: Serving the Flask Portfolio Valuation Dashboard 24/7 on `http://136.70.49.210:5001` (GCP firewall rule `allow-dashboard-5001` on `tcp:5001`, protected by HTTP Basic Auth via `.env.dashboard`).
 
 The local and VM databases are kept in sync using `./scripts/sync_db_vm.sh push|pull`, which takes an atomic SQLite `.backup` snapshot and verifies `PRAGMA integrity_check` over `gcloud compute ssh`/`scp`.
@@ -27,7 +27,7 @@ The local and VM databases are kept in sync using `./scripts/sync_db_vm.sh push|
 
 ### `stock_mdb/`
 - **[market_data_close.py](file:///Users/philipmassey/projects/market_data/stock_mdb/market_data_close.py)**: Finds missing business-day close prices across the past year (`pandas_market_calendars` NYSE calendar) and batch-downloads them from `yfinance` into `market_data_close`.
-- **[load_missing.py](file:///Users/philipmassey/projects/market_data/stock_mdb/load_missing.py)**: Daily pipeline entrypoint that runs `download_and_insert_missing_close_prices()`, clears the ranking cache, executes `run_period_rank_filter()`, and sends an email summary via `send_period_rank_email()`.
+- **[load_missing.py](file:///Users/philipmassey/projects/market_data/stock_mdb/load_missing.py)**: Daily pipeline entrypoint that runs `download_and_insert_missing_close_prices()`, clears the ranking cache, executes `run_period_rank_filter()`, and sends an email summary (day-over-day differences plus complete latest-day results) via `send_period_rank_email()`. Automated on `market-data-vm` via `load-missing.timer` (`Tue..Sat 01:00 AM America/New_York`).
 
 ### `portfolio/`
 - **[portfolio_dashboard.py](file:///Users/philipmassey/projects/market_data/portfolio/portfolio_dashboard.py)**: Flask backend serving the Valuation, Comparison, and Ticker Ranks views (`/data/portfolio`, `/data/compare`, `/data/snapshot-dates`, `/data/business-days`, `/data/ticker-ranks`, `/data/ticker-ranks/detail`). Binds to `0.0.0.0:5001` by default and enforces HTTP Basic Auth when `DASHBOARD_PASSWORD` is set.
