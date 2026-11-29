@@ -166,6 +166,28 @@ def api_portfolio():
         return jsonify({'date': None, 'positions': [], 'totals': {}})
 
     portfolio_dict = fetch_portfolio_at_date(latest_date, use_overall_latest_price=True)
+
+    # Enrich positions with sector and industry metadata from ticker_meta_profile
+    meta_map = {}
+    with get_sqlite_conn() as conn:
+        cursor = conn.cursor()
+        cursor.execute("SELECT ticker, sector, industry FROM ticker_meta_profile")
+        for row in cursor.fetchall():
+            meta_map[row[0].upper()] = {
+                'sector': row[1] or 'Unknown',
+                'industry': row[2] or 'Unknown'
+            }
+
+    for pos in portfolio_dict.values():
+        sym = pos['symbol']
+        if is_cash(sym) or sym == 'Money Market':
+            pos['sector'] = 'Cash'
+            pos['industry'] = 'Cash'
+        else:
+            meta = meta_map.get(sym.upper(), {})
+            pos['sector'] = meta.get('sector', 'Unknown')
+            pos['industry'] = meta.get('industry', 'Unknown')
+
     positions_list = list(portfolio_dict.values())
 
     total_value = sum(p['dynamic_value'] for p in positions_list if p['dynamic_value'] is not None)

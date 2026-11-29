@@ -105,6 +105,9 @@ def test_home_route():
     response = client.get('/')
     assert response.status_code == 200
     assert b"Portfolio Valuation Dashboard" in response.data
+    assert b"Holding Sector Value" in response.data
+    assert b"tab-btn-sector-value" in response.data
+    assert b"view-sector-value" in response.data
 
 def test_api_portfolio_route(mock_sqlite_db):
     client = app.test_client()
@@ -129,6 +132,8 @@ def test_api_portfolio_route(mock_sqlite_db):
     assert aavel['gain_loss_dollar'] == 100.0 # 1500 - 1400
     assert aavel['gain_loss_percent'] == pytest.approx(7.1428, abs=1e-3)
     assert aavel['price_source'] == 'db_close'
+    assert aavel['sector'] == 'Technology'
+    assert aavel['industry'] == 'Consumer Electronics'
     
     # Verify rolled-up Money Market position details
     mm = next(p for p in positions if p['symbol'] == 'Money Market')
@@ -137,6 +142,8 @@ def test_api_portfolio_route(mock_sqlite_db):
     assert mm['dynamic_value'] == 1800.0 # 1000 + 500 + 500 - 200 (sum of cash sweeps)
     assert mm['price_source'] == 'fidelity_last_price'
     assert mm['percent_of_account'] == pytest.approx(17.5) # Mean of 20.0, 20.0, 20.0, 10.0
+    assert mm['sector'] == 'Cash'
+    assert mm['industry'] == 'Cash'
     
     # Verify totals
     # total_value = AAPL (1500) + Money Market (1800) = 3300

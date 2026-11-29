@@ -17,7 +17,7 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/themes/dark.css">
     <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
     <!-- Custom Style Sheet -->
-    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=1.0.5">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=1.0.6">
 </head>
 <body>
     <div class="app-container">
@@ -59,6 +59,9 @@
             <div class="tabs-nav">
                 <button id="tab-btn-valuation" class="tab-btn active">
                     <i class="fa-solid fa-wallet"></i> Holdings Valuation
+                </button>
+                <button id="tab-btn-sector-value" class="tab-btn">
+                    <i class="fa-solid fa-chart-pie"></i> Holding Sector Value
                 </button>
                 <button id="tab-btn-comparison" class="tab-btn">
                     <i class="fa-solid fa-scale-balanced"></i> Performance Comparison
@@ -559,6 +562,156 @@
                     </div>
                 </section>
             </div>
+            <!-- ================= VIEW 4: HOLDING SECTOR VALUE ================= -->
+            <div id="view-sector-value" class="tab-view hidden">
+                <div class="sector-view-header">
+                    <h2>Holding Sector Value</h2>
+                    <p class="section-description">Sector breakdown of equity holdings (Money Market separated out). Select a sector to inspect its industries and tickers.</p>
+                </div>
+
+                <!-- Summary Cards (Separating Money Market from Equity Sectors) -->
+                <section class="summary-cards">
+                    <div class="card card-glass">
+                        <div class="card-body">
+                            <div class="card-icon blue">
+                                <i class="fa-solid fa-wallet"></i>
+                            </div>
+                            <div class="card-metrics">
+                                <span class="card-title">Total Portfolio Value</span>
+                                <h2 id="sv-total-val" class="metric-value">$0.00</h2>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="card card-glass">
+                        <div class="card-body">
+                            <div class="card-icon purple">
+                                <i class="fa-solid fa-chart-pie"></i>
+                            </div>
+                            <div class="card-metrics">
+                                <span class="card-title">Total Equity Value (in Pie)</span>
+                                <h2 id="sv-equity-val" class="metric-value">$0.00</h2>
+                                <span id="sv-equity-pct" class="metric-subtext text-muted">0.0% of Total</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="card card-glass">
+                        <div class="card-body">
+                            <div class="card-icon orange">
+                                <i class="fa-solid fa-vault"></i>
+                            </div>
+                            <div class="card-metrics">
+                                <span class="card-title">Money Market (Separated)</span>
+                                <h2 id="sv-cash-val" class="metric-value">$0.00</h2>
+                                <span id="sv-cash-pct" class="metric-subtext text-muted">0.0% of Total</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="card card-glass">
+                        <div class="card-body">
+                            <div class="card-icon green">
+                                <i class="fa-solid fa-layer-group"></i>
+                            </div>
+                            <div class="card-metrics">
+                                <span class="card-title">Active Equity Sectors</span>
+                                <h2 id="sv-sector-count" class="metric-value">0</h2>
+                                <span id="sv-equity-positions" class="metric-subtext text-muted">0 equity tickers</span>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Top Charts Row: Total Value by Sector (Left) + Industries in Selected Sector (Right) -->
+                <section class="sector-charts-grid">
+                    <div class="card card-glass chart-card">
+                        <div class="card-header">
+                            <h3>Total Value by Sector</h3>
+                            <p class="section-description">Click a sector slice or legend item to drill down</p>
+                        </div>
+                        <div class="card-body chart-body">
+                            <div class="chart-container sector-chart-container">
+                                <canvas id="sector-value-chart"></canvas>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="card card-glass chart-card" id="sector-industries-chart-card">
+                        <div class="card-header">
+                            <h3 id="sv-right-chart-title">Industries in Sector</h3>
+                            <p id="sv-right-chart-subtitle" class="section-description">Select a sector from the left chart</p>
+                        </div>
+                        <div class="card-body chart-body">
+                            <div id="sv-right-chart-placeholder" class="sector-empty-prompt">
+                                <i class="fa-solid fa-hand-pointer"></i>
+                                <p>Select a sector on the left to view its industry breakdown</p>
+                            </div>
+                            <div id="sv-right-chart-wrapper" class="chart-container sector-chart-container hidden">
+                                <canvas id="sector-industries-chart"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Bottom Details Row: Industry Table (Left) + Ticker Details Table (Right) -->
+                <section id="sector-details-section" class="sector-details-section hidden">
+                    <div class="sector-details-title-bar">
+                        <h3 id="sv-details-heading">Details for Sector: —</h3>
+                    </div>
+
+                    <div class="sector-details-grid">
+                        <!-- Left Table: Industry, Tickers, Total Value -->
+                        <div class="card card-glass table-card">
+                            <div class="table-toolbar">
+                                <div class="toolbar-left">
+                                    <h3>Industries</h3>
+                                    <span id="sv-industry-count" class="text-muted">(0 industries)</span>
+                                </div>
+                                <span class="text-muted" style="font-size: 0.85rem;">Select a row to view ticker values</span>
+                            </div>
+                            <div class="table-container">
+                                <table id="sv-industries-table">
+                                    <thead>
+                                        <tr>
+                                            <th class="radio-col"></th>
+                                            <th data-sv-ind-sort="industry" class="sortable">Industry <i class="fa-solid fa-sort"></i></th>
+                                            <th>Tickers</th>
+                                            <th data-sv-ind-sort="total_value" class="sortable text-right">Total Value <i class="fa-solid fa-sort"></i></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="sv-industries-tbody">
+                                        <!-- Injected by JS -->
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <!-- Right Table: Ticker Details (Symbol, Total Value) -->
+                        <div class="card card-glass table-card hidden" id="sector-ticker-details-card">
+                            <div class="table-toolbar">
+                                <div class="toolbar-left">
+                                    <h3 id="sv-ticker-details-title">Ticker Details</h3>
+                                    <span id="sv-ticker-details-count" class="text-muted">(0 tickers)</span>
+                                </div>
+                            </div>
+                            <div class="table-container">
+                                <table id="sv-tickers-table">
+                                    <thead>
+                                        <tr>
+                                            <th data-sv-tick-sort="symbol" class="sortable">Symbol <i class="fa-solid fa-sort"></i></th>
+                                            <th data-sv-tick-sort="dynamic_value" class="sortable text-right">Total Value <i class="fa-solid fa-sort"></i></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="sv-tickers-tbody">
+                                        <!-- Injected by JS -->
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+            </div>
         </main>
 
         <footer class="app-footer">
@@ -567,6 +720,6 @@
     </div>
 
     <!-- Frontend logic scripts -->
-    <script src="{{ url_for('static', filename='app.js') }}?v=1.0.5"></script>
+    <script src="{{ url_for('static', filename='app.js') }}?v=1.0.6"></script>
 </body>
 </html>

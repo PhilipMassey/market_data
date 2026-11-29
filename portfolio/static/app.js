@@ -62,6 +62,17 @@ const state = {
         sortBy: 'risk_reward_rank',
         sortDir: 'asc',
         searchQuery: ''
+    },
+    // Holding Sector Value View State
+    sectorValue: {
+        selectedSector: null,
+        selectedIndustry: null,
+        sectorChart: null,
+        industriesChart: null,
+        sortIndBy: 'total_value',
+        sortIndDir: 'desc',
+        sortTickBy: 'dynamic_value',
+        sortTickDir: 'desc'
     }
 };
 
@@ -115,29 +126,39 @@ function showError(message) {
 // Tab Swapping Logic
 function initTabs() {
     const valTabBtn = document.getElementById('tab-btn-valuation');
+    const svTabBtn = document.getElementById('tab-btn-sector-value');
     const compTabBtn = document.getElementById('tab-btn-comparison');
     const ranksTabBtn = document.getElementById('tab-btn-ranks');
     const valView = document.getElementById('view-valuation');
+    const svView = document.getElementById('view-sector-value');
     const compView = document.getElementById('view-comparison');
     const ranksView = document.getElementById('view-ranks');
 
+    function activateTab(activeBtn, activeView) {
+        [valTabBtn, svTabBtn, compTabBtn, ranksTabBtn].forEach(btn => {
+            if (btn) btn.classList.remove('active');
+        });
+        [valView, svView, compView, ranksView].forEach(view => {
+            if (view) view.classList.add('hidden');
+        });
+        if (activeBtn) activeBtn.classList.add('active');
+        if (activeView) activeView.classList.remove('hidden');
+    }
+
     valTabBtn.addEventListener('click', () => {
-        valTabBtn.classList.add('active');
-        compTabBtn.classList.remove('active');
-        ranksTabBtn.classList.remove('active');
-        valView.classList.remove('hidden');
-        compView.classList.add('hidden');
-        ranksView.classList.add('hidden');
+        activateTab(valTabBtn, valView);
     });
 
+    if (svTabBtn) {
+        svTabBtn.addEventListener('click', () => {
+            activateTab(svTabBtn, svView);
+            renderSectorValueDashboard();
+        });
+    }
+
     compTabBtn.addEventListener('click', () => {
-        compTabBtn.classList.add('active');
-        valTabBtn.classList.remove('active');
-        ranksTabBtn.classList.remove('active');
-        compView.classList.remove('hidden');
-        valView.classList.add('hidden');
-        ranksView.classList.add('hidden');
-        
+        activateTab(compTabBtn, compView);
+
         // Lazy load snapshot dates if not loaded
         if (!state.snapshotDates || state.snapshotDates.length === 0) {
             loadSnapshotDates();
@@ -149,13 +170,8 @@ function initTabs() {
     });
 
     ranksTabBtn.addEventListener('click', () => {
-        ranksTabBtn.classList.add('active');
-        valTabBtn.classList.remove('active');
-        compTabBtn.classList.remove('active');
-        ranksView.classList.remove('hidden');
-        valView.classList.add('hidden');
-        compView.classList.add('hidden');
-        
+        activateTab(ranksTabBtn, ranksView);
+
         // Lazy load rankings & options if not loaded
         if (!state.ranks.optionsLoaded) {
             loadRanksOptions();
@@ -249,6 +265,7 @@ async function loadValuationData() {
         
         // Render valuation dashboard
         renderValuationDashboard();
+        renderSectorValueDashboard();
     } catch (err) {
         console.error(err);
         showError(err.message);
@@ -1719,10 +1736,393 @@ function formatDateRange(rangeStr) {
     return `${fmtDate(parts[0])} – ${fmtDate(parts[1])}`;
 }
 
+// ================= HOLDING SECTOR VALUE VIEW LOGIC =================
+
+const SECTOR_VALUE_COLORS = [
+    '#3b82f6', '#ec4899', '#10b981', '#ef4444', '#a855f7',
+    '#f59e0b', '#06b6d4', '#6366f1', '#14b8a6', '#f97316',
+    '#84cc16', '#e11d48', '#8b5cf6', '#0ea5e9'
+];
+
+function getEquityPositionsForSectorView() {
+    const positions = state.valuation.rawPositions || [];
+    return positions.filter(p => {
+        const sym = (p.symbol || '').toUpperCase();
+        const sec = (p.sector || '').toUpperCase();
+        return sym !== 'MONEY MARKET' && sec !== 'CASH' && (p.dynamic_value || 0) > 0;
+    });
+}
+
+function renderSectorValueDashboard() {
+    const totals = state.valuation.totals || {};
+    const equityPositions = getEquityPositionsForSectorView();
+
+    const totalVal = totals.total_value || 0;
+    const cashVal = totals.cash_value || 0;
+    const equityVal = equityPositions.reduce((acc, p) => acc + (p.dynamic_value || 0), 0);
+    const equityPct = totalVal > 0 ? (equityVal / totalVal * 100) : 0;
+    const cashPct = totalVal > 0 ? (cashVal / totalVal * 100) : 0;
+
+    // Group equity positions by sector (Money Market excluded)
+    const sectorMap = {};
+    equityPositions.forEach(p => {
+        const sec = p.sector || 'Unknown';
+        if (!sectorMap[sec]) sectorMap[sec] = 0;
+        sectorMap[sec] += (p.dynamic_value || 0);
+    });
+
+    const sectors = Object.entries(sectorMap)
+        .map(([sector, total_value]) => ({ sector, total_value }))
+        .sort((a, b) => b.total_value - a.total_value);
+
+    // Update KPI cards
+    const elTotal = document.getElementById('sv-total-val');
+    if (!elTotal) return;
+    elTotal.textContent = formatCurrency(totalVal);
+    document.getElementById('sv-equity-val').textContent = formatCurrency(equityVal);
+    document.getElementById('sv-equity-pct').textContent = `${equityPct.toFixed(1)}% of Total`;
+    document.getElementById('sv-cash-val').textContent = formatCurrency(cashVal);
+    document.getElementById('sv-cash-pct').textContent = `${cashPct.toFixed(1)}% of Total`;
+    document.getElementById('sv-sector-count').textContent = sectors.length;
+    document.getElementById('sv-equity-positions').textContent = `${equityPositions.length} equity tickers`;
+
+    renderSectorValueChart(sectors, equityVal);
+
+    // Preserve selection if still present after refresh
+    if (state.sectorValue.selectedSector && sectorMap[state.sectorValue.selectedSector]) {
+        selectSectorValueSector(state.sectorValue.selectedSector, true);
+    } else {
+        state.sectorValue.selectedSector = null;
+        state.sectorValue.selectedIndustry = null;
+        const placeholder = document.getElementById('sv-right-chart-placeholder');
+        const wrapper = document.getElementById('sv-right-chart-wrapper');
+        const detailsSec = document.getElementById('sector-details-section');
+        const tickCard = document.getElementById('sector-ticker-details-card');
+        if (placeholder) placeholder.classList.remove('hidden');
+        if (wrapper) wrapper.classList.add('hidden');
+        if (detailsSec) detailsSec.classList.add('hidden');
+        if (tickCard) tickCard.classList.add('hidden');
+    }
+}
+
+function renderSectorValueChart(sectors, totalEquityVal) {
+    const canvas = document.getElementById('sector-value-chart');
+    if (!canvas) return;
+
+    if (state.sectorValue.sectorChart) {
+        state.sectorValue.sectorChart.destroy();
+    }
+
+    const labels = sectors.map(s => s.sector);
+    const values = sectors.map(s => s.total_value);
+    const colors = sectors.map((_, idx) => SECTOR_VALUE_COLORS[idx % SECTOR_VALUE_COLORS.length]);
+
+    state.sectorValue.sectorChart = new Chart(canvas.getContext('2d'), {
+        type: 'doughnut',
+        data: {
+            labels,
+            datasets: [{
+                data: values,
+                backgroundColor: colors,
+                borderColor: '#0e1424',
+                borderWidth: 2,
+                hoverOffset: 10
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            cutout: '42%',
+            onClick: (event, elements) => {
+                if (elements && elements.length > 0) {
+                    const idx = elements[0].index;
+                    const clickedSector = labels[idx];
+                    if (clickedSector) {
+                        selectSectorValueSector(clickedSector, false);
+                    }
+                }
+            },
+            plugins: {
+                legend: {
+                    position: 'right',
+                    labels: {
+                        color: '#cbd5e1',
+                        font: { family: 'Inter', size: 12 },
+                        padding: 14,
+                        usePointStyle: true,
+                        pointStyle: 'rect'
+                    },
+                    onClick: (e, legendItem) => {
+                        const clickedSector = legendItem.text;
+                        if (clickedSector) {
+                            selectSectorValueSector(clickedSector, false);
+                        }
+                    }
+                },
+                tooltip: {
+                    backgroundColor: 'rgba(15, 23, 42, 0.95)',
+                    titleColor: '#f8fafc',
+                    bodyColor: '#e2e8f0',
+                    borderColor: 'rgba(255, 255, 255, 0.1)',
+                    borderWidth: 1,
+                    padding: 12,
+                    callbacks: {
+                        label: (ctx) => {
+                            const val = ctx.parsed || 0;
+                            const pct = totalEquityVal > 0 ? (val / totalEquityVal * 100).toFixed(2) : '0.00';
+                            return ` ${ctx.label}: ${formatCurrency(val)} (${pct}%)`;
+                        }
+                    }
+                }
+            }
+        }
+    });
+}
+
+function selectSectorValueSector(sectorName, keepIndustry) {
+    state.sectorValue.selectedSector = sectorName;
+    if (!keepIndustry) {
+        state.sectorValue.selectedIndustry = null;
+    }
+
+    const sectorPositions = getEquityPositionsForSectorView().filter(
+        p => (p.sector || 'Unknown') === sectorName
+    );
+
+    // Aggregate by Industry within the selected Sector
+    const indMap = {};
+    let sectorTotal = 0;
+    sectorPositions.forEach(p => {
+        const ind = p.industry || 'Unknown';
+        const val = p.dynamic_value || 0;
+        sectorTotal += val;
+        if (!indMap[ind]) {
+            indMap[ind] = { industry: ind, tickers: [], positions: [], total_value: 0 };
+        }
+        indMap[ind].tickers.push(p.symbol);
+        indMap[ind].positions.push(p);
+        indMap[ind].total_value += val;
+    });
+
+    const industries = Object.values(indMap).map(item => ({
+        ...item,
+        tickers_str: item.tickers.slice().sort().join(', ')
+    }));
+
+    // Update Right Doughnut Chart: Industries in <Sector>
+    document.getElementById('sv-right-chart-title').textContent = `Industries in ${sectorName}`;
+    document.getElementById('sv-right-chart-subtitle').textContent =
+        `${industries.length} ${industries.length === 1 ? 'industry' : 'industries'} · ${formatCurrency(sectorTotal)}`;
+    document.getElementById('sv-right-chart-placeholder').classList.add('hidden');
+    document.getElementById('sv-right-chart-wrapper').classList.remove('hidden');
+
+    renderSectorIndustriesChart(industries, sectorTotal);
+
+    // Show Details Section & render Industries table
+    document.getElementById('sv-details-heading').textContent = `Details for Sector: ${sectorName}`;
+    document.getElementById('sector-details-section').classList.remove('hidden');
+
+    renderSectorIndustriesTable(industries);
+
+    // Show/hide Ticker Details table on the right
+    const tickCard = document.getElementById('sector-ticker-details-card');
+    if (state.sectorValue.selectedIndustry && indMap[state.sectorValue.selectedIndustry]) {
+        renderSectorTickerDetailsTable(
+            state.sectorValue.selectedIndustry,
+            indMap[state.sectorValue.selectedIndustry].positions
+        );
+        tickCard.classList.remove('hidden');
+    } else {
+        tickCard.classList.add('hidden');
+    }
+}
+
+function renderSectorIndustriesChart(industries, sectorTotal) {
+    const canvas = document.getElementById('sector-industries-chart');
+    if (!canvas) return;
+
+    if (state.sectorValue.industriesChart) {
+        state.sectorValue.industriesChart.destroy();
+    }
+
+    const sorted = industries.slice().sort((a, b) => b.total_value - a.total_value);
+    const labels = sorted.map(i => i.industry);
+    const values = sorted.map(i => i.total_value);
+    const colors = sorted.map((_, idx) => SECTOR_VALUE_COLORS[idx % SECTOR_VALUE_COLORS.length]);
+
+    state.sectorValue.industriesChart = new Chart(canvas.getContext('2d'), {
+        type: 'doughnut',
+        data: {
+            labels,
+            datasets: [{
+                data: values,
+                backgroundColor: colors,
+                borderColor: '#0e1424',
+                borderWidth: 2,
+                hoverOffset: 10
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            cutout: '42%',
+            onClick: (event, elements) => {
+                if (elements && elements.length > 0) {
+                    const clickedInd = labels[elements[0].index];
+                    if (clickedInd) {
+                        selectSectorValueIndustry(clickedInd);
+                    }
+                }
+            },
+            plugins: {
+                legend: {
+                    position: 'right',
+                    labels: {
+                        color: '#cbd5e1',
+                        font: { family: 'Inter', size: 12 },
+                        padding: 14,
+                        usePointStyle: true,
+                        pointStyle: 'rect'
+                    },
+                    onClick: (e, legendItem) => {
+                        if (legendItem.text) {
+                            selectSectorValueIndustry(legendItem.text);
+                        }
+                    }
+                },
+                tooltip: {
+                    backgroundColor: 'rgba(15, 23, 42, 0.95)',
+                    titleColor: '#f8fafc',
+                    bodyColor: '#e2e8f0',
+                    borderColor: 'rgba(255, 255, 255, 0.1)',
+                    borderWidth: 1,
+                    padding: 12,
+                    callbacks: {
+                        label: (ctx) => {
+                            const val = ctx.parsed || 0;
+                            const pct = sectorTotal > 0 ? (val / sectorTotal * 100).toFixed(2) : '0.00';
+                            return ` ${ctx.label}: ${formatCurrency(val)} (${pct}%)`;
+                        }
+                    }
+                }
+            }
+        }
+    });
+}
+
+function renderSectorIndustriesTable(industries) {
+    const tbody = document.getElementById('sv-industries-tbody');
+    const countEl = document.getElementById('sv-industry-count');
+    if (!tbody) return;
+
+    const { sortIndBy, sortIndDir, selectedIndustry } = state.sectorValue;
+    const sorted = industries.slice().sort((a, b) => {
+        let valA = a[sortIndBy];
+        let valB = b[sortIndBy];
+        if (typeof valA === 'string') {
+            return sortIndDir === 'asc' ? valA.localeCompare(valB) : valB.localeCompare(valA);
+        }
+        return sortIndDir === 'asc' ? (valA - valB) : (valB - valA);
+    });
+
+    countEl.textContent = `(${sorted.length} ${sorted.length === 1 ? 'industry' : 'industries'})`;
+    tbody.innerHTML = '';
+
+    sorted.forEach(item => {
+        const isSelected = selectedIndustry === item.industry;
+        const tr = document.createElement('tr');
+        if (isSelected) tr.classList.add('sector-row-selected');
+
+        tr.innerHTML = `
+            <td class="radio-col">
+                <input type="radio" name="sv-industry-radio" ${isSelected ? 'checked' : ''} aria-label="Select ${item.industry}">
+            </td>
+            <td><strong>${item.industry}</strong></td>
+            <td class="text-muted">${item.tickers_str}</td>
+            <td class="text-right"><strong>${formatCurrency(item.total_value)}</strong></td>
+        `;
+
+        tr.addEventListener('click', () => {
+            selectSectorValueIndustry(item.industry);
+        });
+        tbody.appendChild(tr);
+    });
+}
+
+function selectSectorValueIndustry(industryName) {
+    state.sectorValue.selectedIndustry = industryName;
+    if (state.sectorValue.selectedSector) {
+        selectSectorValueSector(state.sectorValue.selectedSector, true);
+    }
+}
+
+function renderSectorTickerDetailsTable(industryName, positions) {
+    const tbody = document.getElementById('sv-tickers-tbody');
+    const titleEl = document.getElementById('sv-ticker-details-title');
+    const countEl = document.getElementById('sv-ticker-details-count');
+    if (!tbody) return;
+
+    const { sortTickBy, sortTickDir } = state.sectorValue;
+    const sorted = positions.slice().sort((a, b) => {
+        let valA = a[sortTickBy];
+        let valB = b[sortTickBy];
+        if (typeof valA === 'string') {
+            return sortTickDir === 'asc' ? valA.localeCompare(valB) : valB.localeCompare(valA);
+        }
+        return sortTickDir === 'asc' ? ((valA || 0) - (valB || 0)) : ((valB || 0) - (valA || 0));
+    });
+
+    titleEl.textContent = `Ticker Details — ${industryName}`;
+    countEl.textContent = `(${sorted.length} ${sorted.length === 1 ? 'ticker' : 'tickers'})`;
+    tbody.innerHTML = '';
+
+    sorted.forEach(pos => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+            <td><strong>${pos.symbol}</strong></td>
+            <td class="text-right"><strong>${formatCurrency(pos.dynamic_value)}</strong></td>
+        `;
+        tbody.appendChild(tr);
+    });
+}
+
+function initSectorValueSortHeaders() {
+    document.querySelectorAll('#sv-industries-table th[data-sv-ind-sort]').forEach(th => {
+        th.addEventListener('click', () => {
+            const field = th.getAttribute('data-sv-ind-sort');
+            if (state.sectorValue.sortIndBy === field) {
+                state.sectorValue.sortIndDir = state.sectorValue.sortIndDir === 'asc' ? 'desc' : 'asc';
+            } else {
+                state.sectorValue.sortIndBy = field;
+                state.sectorValue.sortIndDir = field === 'industry' ? 'asc' : 'desc';
+            }
+            if (state.sectorValue.selectedSector) {
+                selectSectorValueSector(state.sectorValue.selectedSector, true);
+            }
+        });
+    });
+
+    document.querySelectorAll('#sv-tickers-table th[data-sv-tick-sort]').forEach(th => {
+        th.addEventListener('click', () => {
+            const field = th.getAttribute('data-sv-tick-sort');
+            if (state.sectorValue.sortTickBy === field) {
+                state.sectorValue.sortTickDir = state.sectorValue.sortTickDir === 'asc' ? 'desc' : 'asc';
+            } else {
+                state.sectorValue.sortTickBy = field;
+                state.sectorValue.sortTickDir = field === 'symbol' ? 'asc' : 'desc';
+            }
+            if (state.sectorValue.selectedSector) {
+                selectSectorValueSector(state.sectorValue.selectedSector, true);
+            }
+        });
+    });
+}
+
 // Application Startup
 document.addEventListener('DOMContentLoaded', () => {
     initTabs();
     initSortHeaders();
+    initSectorValueSortHeaders();
     initToolbarControls();
     
     // Initial fetch of current portfolio data

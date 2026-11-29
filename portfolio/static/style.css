@@ -1055,3 +1055,95 @@ tbody tr:hover {
     accent-color: var(--color-primary);
     cursor: pointer;
 }
+
+/* ================= HOLDING SECTOR VALUE VIEW ================= */
+.sector-view-header {
+    margin-bottom: 1.25rem;
+}
+
+.sector-view-header h2 {
+    font-size: 1.5rem;
+    font-weight: 700;
+    margin-bottom: 0.25rem;
+}
+
+.sector-charts-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.5rem;
+    margin-top: 1.5rem;
+}
+
+.sector-chart-container {
+    min-height: 320px;
+}
+
+.sector-empty-prompt {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.75rem;
+    min-height: 320px;
+    color: var(--text-muted);
+    text-align: center;
+    padding: 1.5rem;
+}
+
+.sector-empty-prompt i {
+    font-size: 2rem;
+    color: var(--color-primary);
+    opacity: 0.7;
+}
+
+.sector-details-section {
+    margin-top: 2rem;
+}
+
+.sector-details-title-bar {
+    text-align: center;
+    margin-bottom: 1.25rem;
+}
+
+.sector-details-title-bar h3 {
+    font-size: 1.35rem;
+    font-weight: 700;
+    color: var(--text-primary);
+}
+
+.sector-details-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    gap: 1.5rem;
+    align-items: start;
+}
+
+.radio-col {
+    width: 40px;
+    text-align: center;
+}
+
+#sv-industries-table tbody tr {
+    cursor: pointer;
+    transition: var(--transition-smooth);
+}
+
+#sv-industries-table tbody tr:hover {
+    background: rgba(99, 102, 241, 0.08);
+}
+
+#sv-industries-table tbody tr.sector-row-selected {
+    background: rgba(99, 102, 241, 0.18);
+}
+
+#sv-industries-table input[type="radio"] {
+    accent-color: var(--color-primary);
+    cursor: pointer;
+}
+
+@media (max-width: 1024px) {
+    .sector-charts-grid,
+    .sector-details-grid {
+        grid-template-columns: 1fr;
+    }
+}
