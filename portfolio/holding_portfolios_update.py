@@ -324,7 +324,7 @@ def compare_holdings_and_write_mismatches(project_root: str = ''):
     print('seeking extras ', sorted(seeking_tickers.difference(fidelity_tickers)))
 
 
-def update_holding_portfolios_from_file():
+def load_fidelity_portfolio_postitions():
     """
     Scans ~/Downloads for Seeking Alpha Excel files and processes them.
     Scans ~/Downloads for exactly one Portfolio_Positions_*.csv file, and parses it.
@@ -373,4 +373,4 @@ def update_holding_portfolios_from_file():
         sys.exit(1)
 
 
-run = update_holding_portfolios_from_file
+run = load_fidelity_portfolio_postitions
